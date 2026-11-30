@@ -123,20 +123,35 @@ service cloud.firestore {
         && request.resource.data.user_id == request.auth.uid;
     }
 
-    // When a payment is submitted, the app opens the same 'pay_<id>' inbox
-    // thread the website does, so the admin team is notified. Create-only,
-    // and only for a payment thread the sender is part of.
+    // The app opens inbox threads the same way the website does, so the admin
+    // team is notified: 'pay_<id>' when a payment is submitted, and 'rpt_<id>'
+    // for Help & Support > Report a Problem. Create-only, and only for a thread
+    // the sender is part of.
     match /inbox_thread/{threadId} {
+      // Read: only a thread this account is part of (History > System shows
+      // them, read only).
+      allow read: if signedIn()
+        && request.auth.uid in resource.data.participant_ids;
+
       allow create: if signedIn()
-        && threadId.matches('pay_.*')
-        && request.resource.data.type == 'care_plan'
         && request.resource.data.created_by == request.auth.uid
         && request.auth.uid in request.resource.data.participant_ids
-        && 'admins' in request.resource.data.participant_ids;
+        && 'admins' in request.resource.data.participant_ids
+        && (
+          (threadId.matches('pay_.*')
+            && request.resource.data.type == 'care_plan')
+          || (threadId.matches('rpt_.*')
+            && request.resource.data.type == 'report')
+        );
 
       match /messages/{messageId} {
+        allow read: if signedIn()
+          && request.auth.uid in get(
+               /databases/$(database)/documents/inbox_thread/$(threadId)
+             ).data.participant_ids;
+
         allow create: if signedIn()
-          && threadId.matches('pay_.*')
+          && (threadId.matches('pay_.*') || threadId.matches('rpt_.*'))
           && request.resource.data.sender_id == request.auth.uid
           && request.auth.uid in getAfter(
                /databases/$(database)/documents/inbox_thread/$(threadId)

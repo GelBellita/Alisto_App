@@ -4,6 +4,8 @@ import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
 import '../services/firestore_service.dart';
 import '../models/app_models.dart';
+import '../services/support_threads.dart';
+import 'support_thread_screens.dart';
 
 class HistoryScreen extends StatefulWidget {
   const HistoryScreen({super.key});
@@ -21,6 +23,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
   // Firestore and flash the loading spinner each time.
   late final Stream<List<AlertModel>> _alertsStream =
       FirestoreService.alertsStream();
+
+  // Conversations with the ALISTO team (problem reports, support, payments):
+  // shown read-only in the System tab. Also created once, not in build().
+  late final Stream<List<SupportThread>> _threadsStream =
+      SupportThreads.threadsStream();
 
   // ---- Selection mode (long-press or ⋮ > Select) ----
   bool _selectMode = false;
@@ -226,13 +233,44 @@ class _HistoryScreenState extends State<HistoryScreen> {
                         ),
                       ],
                       const SizedBox(height: 16),
-                      _buildList(snapshot, visible),
+                      _tab == 2
+                          ? _systemTab(snapshot, visible)
+                          : _buildList(snapshot, visible),
                     ],
                   ),
                 ),
               ),
             ),
           ),
+        );
+      },
+    );
+  }
+
+  /// System tab: the conversations with the ALISTO team (read only; replies
+  /// are written in the website Inbox), then any non-emergency alerts. With no
+  /// conversations it is the normal list (or its empty message).
+  Widget _systemTab(
+    AsyncSnapshot<List<AlertModel>> snapshot,
+    List<AlertModel> visible,
+  ) {
+    return StreamBuilder<List<SupportThread>>(
+      stream: _threadsStream,
+      builder: (context, threadsSnap) {
+        final threads = threadsSnap.data ?? const <SupportThread>[];
+        if (threads.isEmpty) return _buildList(snapshot, visible);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (int i = 0; i < threads.length; i++) ...[
+              if (i > 0) const SizedBox(height: 10),
+              SupportThreadCard(thread: threads[i]),
+            ],
+            if (visible.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              _buildList(snapshot, visible),
+            ],
+          ],
         );
       },
     );

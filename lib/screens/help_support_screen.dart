@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
+import 'help_pages.dart';
 
 // =========================================================
 // HELP & SUPPORT SCREEN
@@ -156,6 +158,10 @@ class HelpSupportScreen extends StatelessWidget {
                 title: 'User Guide',
                 subtitle:
                     'Learn how to use Alisto with our step-by-step guide.',
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const UserGuideScreen()),
+                ),
               ),
               const SizedBox(height: 10),
               _HelpOptionCard(
@@ -163,6 +169,14 @@ class HelpSupportScreen extends StatelessWidget {
                 color: Accent.yellow,
                 title: 'Report a Problem',
                 subtitle: 'Found a problem? Let us know so we can fix it.',
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => ReportProblemScreen(
+                      initialEmail: AuthService.currentUser?.email ?? '',
+                    ),
+                  ),
+                ),
               ),
               const SizedBox(height: 10),
               _HelpOptionCard(
@@ -170,6 +184,10 @@ class HelpSupportScreen extends StatelessWidget {
                 color: Accent.purple,
                 title: 'About Alisto',
                 subtitle: 'Learn more about Alisto and its mission.',
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const AboutAlistoScreen()),
+                ),
               ),
               const SizedBox(height: 24),
 
@@ -302,20 +320,20 @@ class _HelpOptionCard extends StatelessWidget {
   final Color color;
   final String title;
   final String subtitle;
+  final VoidCallback onTap;
   const _HelpOptionCard({
     required this.icon,
     required this.color,
     required this.title,
     required this.subtitle,
+    required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     return InkWell(
       borderRadius: BorderRadius.circular(16),
-      onTap: () =>
-          ScaffoldMessenger.of(context)
-              .showSnackBar(const SnackBar(content: Text('Coming soon'))),
+      onTap: onTap,
       child: AppCard(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
         child: Row(
