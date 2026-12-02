@@ -634,7 +634,7 @@ class _PayCarePlanScreenState extends State<PayCarePlanScreen> {
     super.dispose();
   }
 
-  Future<void> _submit(double unitPrice) async {
+  Future<void> _submit(double total) async {
     setState(() {
       _submitting = true;
       _error = null;
@@ -643,7 +643,7 @@ class _PayCarePlanScreenState extends State<PayCarePlanScreen> {
       final message = await CarePlanService.submitPayment(
         elderId: widget.elderId,
         months: _months,
-        unitPrice: unitPrice,
+        total: total,
         amountPaidText: _amount.text,
         referenceNo: _reference.text,
         payerName: _payer.text,
@@ -689,7 +689,7 @@ class _PayCarePlanScreenState extends State<PayCarePlanScreen> {
   }
 
   Widget _buildForm(BuildContext context, CarePlanInfo plan, PlanQrInfo qr) {
-    final total = planTotal(plan.price, _months);
+    final total = totalForPlan(plan, qr, _months);
     final amount = parseAmount(_amount.text);
     final amountOk = amountMatches(amount, total);
     final refOk = isValidGcashReference(_reference.text);
@@ -802,7 +802,7 @@ class _PayCarePlanScreenState extends State<PayCarePlanScreen> {
                 ? 'Submit ${formatPeso(total)} payment'
                 : 'Submit payment',
             loading: _submitting,
-            onPressed: canSubmit ? () => _submit(plan.price) : null,
+            onPressed: canSubmit ? () => _submit(total) : null,
           ),
           const SizedBox(height: 10),
           const Text(

@@ -116,6 +116,38 @@ void main() {
       expect(qr[1]!.gcashName, 'ALISTO');
       expect(qr[1]!.gcashNumber, '');
     });
+
+    test("the admin's price for a plan length is read and used as the total", () {
+      final qr = planQrFromDoc({
+        '1': {'price': 60},
+        '3': {'price': 150.5},
+        '6': {'price': 0},
+        '12': {'price': 'oops'},
+      });
+      expect(qr[1]!.price, 60);
+      expect(qr[3]!.price, 150.5);
+      expect(qr[6]!.price, isNull); // not a usable price
+      expect(qr[12]!.price, isNull);
+
+      final plan = CarePlanInfo.fromMap({'price': 55});
+      expect(totalForPlan(plan, qr[3], 3), 150.5); // admin price wins
+      expect(totalForPlan(plan, qr[6], 6), 330); // none set: 55 x 6
+      expect(totalForPlan(plan, null, 2), 110);
+    });
+
+    test("the monthly price follows the admin's 1-month price", () {
+      final plan = CarePlanInfo.fromMap({'price': 55, 'name': 'Basic'});
+      final changed = planWithAdminPrice(plan, planQrFromDoc({'1': {'price': 70}}));
+      expect(changed.price, 70);
+      expect(changed.name, 'Basic');
+      expect(planWithAdminPrice(plan, planQrFromDoc(null)).price, 55);
+      expect(planWithAdminPrice(plan, null).price, 55);
+    });
+
+    test('the GCash fallback keeps the price', () {
+      final qr = withGcashFallback(planQrFromDoc({'3': {'price': 150}}), null);
+      expect(qr[3]!.price, 150);
+    });
   });
 
   group('GCash number under the QR', () {

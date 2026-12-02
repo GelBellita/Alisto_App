@@ -33,15 +33,53 @@ class CarePlanService {
   // -------------------------------------------------------
   // READS (each falls back to defaults on error, so the screen still opens)
   // -------------------------------------------------------
+  /// The care plan, with its monthly price taken from the admin's 1-month price
+  /// (Subscriptions page on the website), live: when the admin changes a
+  /// price, every open screen updates by itself.
   static Stream<CarePlanInfo> planStream() {
-    return _db
-        .collection('care_plan')
-        .doc('default')
-        .snapshots()
-        .map((s) => CarePlanInfo.fromMap(s.data()))
-        .transform(StreamTransformer.fromHandlers(
-          handleError: (e, st, sink) => sink.add(CarePlanInfo.defaults),
-        ));
+    late final StreamController<CarePlanInfo> out;
+    StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? planSub;
+    StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? qrSub;
+    Map<String, dynamic>? planData;
+    Map<String, dynamic>? qrData;
+
+    void emit() {
+      if (out.isClosed) return;
+      out.add(planWithAdminPrice(
+        CarePlanInfo.fromMap(planData),
+        planQrFromDoc(qrData),
+      ));
+    }
+
+    out = StreamController<CarePlanInfo>(
+      onListen: () {
+        planSub = _db.collection('care_plan').doc('default').snapshots().listen(
+          (s) {
+            planData = s.data();
+            emit();
+          },
+          onError: (_) {
+            planData = null;
+            emit();
+          },
+        );
+        qrSub = _db.collection('app_settings').doc('plan_qr_codes').snapshots().listen(
+          (s) {
+            qrData = s.data();
+            emit();
+          },
+          onError: (_) {
+            qrData = null;
+            emit();
+          },
+        );
+      },
+      onCancel: () async {
+        await planSub?.cancel();
+        await qrSub?.cancel();
+      },
+    );
+    return out.stream;
   }
 
   // The admin's general payment methods (app_settings/payment_methods), read
@@ -106,18 +144,19 @@ class CarePlanService {
   /// writes, so the admin reviews it on the Subscriptions page and approves
   /// or rejects it. Returns a message for the family.
   ///
-  /// [unitPrice] is the monthly price shown on the screen; the total the
-  /// family typed must equal unitPrice x months (checked here too).
+  /// [total] is the price shown on the screen for this plan length (the admin's
+  /// price, or monthly x months by default); the amount the family typed must
+  /// equal it (checked here too).
   static Future<String> submitPayment({
     required String elderId,
     required int months,
-    required double unitPrice,
+    required double total,
     required String amountPaidText,
     required String referenceNo,
     required String payerName,
   }) async {
     final reference = referenceNo.trim();
-    final expected = planTotal(unitPrice, months);
+    final expected = (total * 100).round() / 100;
     if (!kPlanMonthOptions.contains(months)) {
       throw const CarePlanException('Please choose a plan length.');
     }
@@ -169,7 +208,7 @@ class CarePlanService {
       'elder_name': elderName,
       'device_id': deviceSerial,
       'months': months,
-      'unit_price': unitPrice,
+      'unit_price': planTotal(expected / months, 1),
       'amount': expected,
       'currency': 'PHP',
       'method': 'gcash',

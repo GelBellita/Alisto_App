@@ -4,7 +4,8 @@
 // admin's Subscriptions page exactly like one sent from the website.
 //
 //   care_plan/default            name, price, currency, description
-//   app_settings/plan_qr_codes   {"1": {gcash_name, gcash_number, qr_image_url}, "3": ...}
+//   app_settings/plan_qr_codes   {"1": {gcash_name, gcash_number, qr_image_url, price}, "3": ...}
+//                                price = the TOTAL for that plan length (set by the admin)
 //   subscription/{elder_id}      status, current_period_end, ...
 //   payment/{id}                 one per payment, 'pending' until an admin decides
 
@@ -103,10 +104,15 @@ class PlanQrInfo {
   final String gcashNumber;
   final String qrImageUrl;
 
+  /// What the admin set on the website as the TOTAL for this plan length;
+  /// null until they set one (then monthly price x months is used).
+  final double? price;
+
   const PlanQrInfo({
     required this.gcashName,
     required this.gcashNumber,
     required this.qrImageUrl,
+    this.price,
   });
 
   static const PlanQrInfo defaults = PlanQrInfo(
@@ -126,8 +132,30 @@ class PlanQrInfo {
       gcashName: text('gcash_name', defaults.gcashName),
       gcashNumber: text('gcash_number', ''),
       qrImageUrl: text('qr_image_url', ''),
+      price: m['price'] is num && (m['price'] as num) > 0
+          ? (m['price'] as num).toDouble()
+          : null,
     );
   }
+}
+
+/// The total a family must send for [months]: the price the admin set for that
+/// plan length on the website, otherwise the monthly price x months (the same
+/// default the website uses).
+double totalForPlan(CarePlanInfo plan, PlanQrInfo? qr, int months) =>
+    qr?.price ?? planTotal(plan.price, months);
+
+/// The plan with its monthly price taken from the admin's 1-month price, so
+/// every screen shows what the website shows.
+CarePlanInfo planWithAdminPrice(CarePlanInfo plan, Map<int, PlanQrInfo>? qr) {
+  final monthly = qr?[1]?.price;
+  if (monthly == null) return plan;
+  return CarePlanInfo(
+    name: plan.name,
+    price: monthly,
+    currency: plan.currency,
+    description: plan.description,
+  );
 }
 
 /// Digits only ("0917 123 4567" -> "09171234567"), so what the family copies
@@ -159,6 +187,7 @@ Map<int, PlanQrInfo> withGcashFallback(
             ? e.value.gcashNumber
             : (methodNumber.isNotEmpty ? methodNumber : defaultNumber),
         qrImageUrl: e.value.qrImageUrl,
+        price: e.value.price,
       ),
   };
 }
