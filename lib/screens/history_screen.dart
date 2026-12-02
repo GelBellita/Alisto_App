@@ -4,7 +4,9 @@ import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
 import '../services/firestore_service.dart';
 import '../models/app_models.dart';
+import '../services/announcements_service.dart';
 import '../services/support_threads.dart';
+import '../widgets/announcement_card.dart';
 import 'support_thread_screens.dart';
 
 class HistoryScreen extends StatefulWidget {
@@ -28,6 +30,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
   // shown read-only in the System tab. Also created once, not in build().
   late final Stream<List<SupportThread>> _threadsStream =
       SupportThreads.threadsStream();
+
+  // Announcements from the admin / the barangay's BHW (posted on the website).
+  late final Stream<List<Announcement>> _announcementsStream =
+      AnnouncementsService.stream();
 
   // ---- Selection mode (long-press or ⋮ > Select) ----
   bool _selectMode = false;
@@ -247,30 +253,47 @@ class _HistoryScreenState extends State<HistoryScreen> {
     );
   }
 
-  /// System tab: the conversations with the ALISTO team (read only; replies
-  /// are written in the website Inbox), then any non-emergency alerts. With no
-  /// conversations it is the normal list (or its empty message).
+  /// System tab: announcements from the admin / BHW and the conversations with
+  /// the ALISTO team (read only; replies are written in the website Inbox),
+  /// newest first, then any non-emergency alerts. With neither it is the normal
+  /// list (or its empty message).
   Widget _systemTab(
     AsyncSnapshot<List<AlertModel>> snapshot,
     List<AlertModel> visible,
   ) {
-    return StreamBuilder<List<SupportThread>>(
-      stream: _threadsStream,
-      builder: (context, threadsSnap) {
-        final threads = threadsSnap.data ?? const <SupportThread>[];
-        if (threads.isEmpty) return _buildList(snapshot, visible);
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (int i = 0; i < threads.length; i++) ...[
-              if (i > 0) const SizedBox(height: 10),
-              SupportThreadCard(thread: threads[i]),
-            ],
-            if (visible.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              _buildList(snapshot, visible),
-            ],
-          ],
+    return StreamBuilder<List<Announcement>>(
+      stream: _announcementsStream,
+      builder: (context, annSnap) {
+        final announcements = annSnap.data ?? const <Announcement>[];
+        return StreamBuilder<List<SupportThread>>(
+          stream: _threadsStream,
+          builder: (context, threadsSnap) {
+            final threads = threadsSnap.data ?? const <SupportThread>[];
+            if (threads.isEmpty && announcements.isEmpty) {
+              return _buildList(snapshot, visible);
+            }
+            final epoch = DateTime.fromMillisecondsSinceEpoch(0);
+            // One list, newest first (announcements and conversations mixed).
+            final entries = <(DateTime, Widget)>[
+              for (final a in announcements)
+                (a.createdAt ?? epoch, AnnouncementCard(announcement: a)),
+              for (final t in threads)
+                (t.lastAt ?? epoch, SupportThreadCard(thread: t)),
+            ]..sort((x, y) => y.$1.compareTo(x.$1));
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (int i = 0; i < entries.length; i++) ...[
+                  if (i > 0) const SizedBox(height: 10),
+                  entries[i].$2,
+                ],
+                if (visible.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  _buildList(snapshot, visible),
+                ],
+              ],
+            );
+          },
         );
       },
     );

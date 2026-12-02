@@ -101,6 +101,14 @@ service cloud.firestore {
       allow read: if signedIn();
     }
 
+    // Announcements the admin / a BHW posts on the website. A family account
+    // reads only the ones addressed to families (read only; the website writes
+    // them). The app also hides barangay-only ones that are not theirs.
+    match /announcement/{announcementId} {
+      allow read: if signedIn()
+        && 'family' in resource.data.audience_roles;
+    }
+
     // A family member can send a new payment (always 'pending', GCash only,
     // a real plan length, a 13-digit reference) and read their OWN payments.
     // Only the admin (website) approves or rejects them.
