@@ -130,6 +130,8 @@ class ProfileScreen extends StatelessWidget {
               const SizedBox(height: 22),
               _LogOutButton(
                 onTap: () async {
+                  // Ask first, so a stray tap never signs the family out.
+                  if (!await _confirmLogOut(context)) return;
                   await AuthService.logout();
                   if (context.mounted) {
                     Navigator.pushAndRemoveUntil(
@@ -1190,6 +1192,77 @@ class _ProfileNavTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// "Log out?" with Cancel / Log out. True only when they confirm.
+Future<bool> _confirmLogOut(BuildContext context) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => Dialog(
+      backgroundColor: AppColors.surface,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 28),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(22, 24, 22, 18),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(
+                color: AppColors.error.withValues(alpha: 0.10),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.logout_rounded,
+                color: AppColors.error,
+                size: 28,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'Log out?',
+              style: Theme.of(dialogContext).textTheme.titleLarge?.copyWith(
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'You will need to log in again to see your loved ones and '
+              'their alerts.',
+              textAlign: TextAlign.center,
+              style: Theme.of(dialogContext).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.pop(dialogContext, false),
+                    child: const Text('Cancel'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.error,
+                      foregroundColor: Colors.white,
+                    ),
+                    onPressed: () => Navigator.pop(dialogContext, true),
+                    child: const Text('Log out'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+  return confirmed == true;
 }
 
 class _LogOutButton extends StatelessWidget {
