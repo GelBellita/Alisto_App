@@ -171,7 +171,8 @@ class _LovedOneDetailsScreenState extends State<LovedOneDetailsScreen> {
 
   // ---------- photo ----------
   Future<void> _changePhoto() async {
-    final source = await showModalBottomSheet<ImageSource>(
+    final hasPhoto = (_e?.photoUrl ?? '').isNotEmpty;
+    final choice = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: AppColors.background,
       builder: (ctx) => SafeArea(
@@ -181,18 +182,36 @@ class _LovedOneDetailsScreenState extends State<LovedOneDetailsScreen> {
             ListTile(
               leading: const Icon(Icons.photo_camera_rounded),
               title: const Text('Take a photo'),
-              onTap: () => Navigator.pop(ctx, ImageSource.camera),
+              onTap: () => Navigator.pop(ctx, 'camera'),
             ),
             ListTile(
               leading: const Icon(Icons.photo_library_rounded),
               title: const Text('Choose from gallery'),
-              onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+              onTap: () => Navigator.pop(ctx, 'gallery'),
             ),
+            // Only when there is a photo to remove.
+            if (hasPhoto)
+              ListTile(
+                leading: const Icon(
+                  Icons.delete_outline_rounded,
+                  color: AppColors.error,
+                ),
+                title: const Text(
+                  'Remove photo',
+                  style: TextStyle(color: AppColors.error),
+                ),
+                onTap: () => Navigator.pop(ctx, 'remove'),
+              ),
           ],
         ),
       ),
     );
-    if (source == null) return;
+    if (choice == null) return;
+    if (choice == 'remove') {
+      await _removePhoto();
+      return;
+    }
+    final source = choice == 'camera' ? ImageSource.camera : ImageSource.gallery;
     try {
       final picked = await ImagePicker().pickImage(
         source: source,
@@ -211,6 +230,50 @@ class _LovedOneDetailsScreenState extends State<LovedOneDetailsScreen> {
           : 'image/jpeg';
       await LovedOnesService.uploadPhoto(widget.elderId, bytes, mime);
       _toast('Photo updated.');
+      widget.onChanged?.call();
+      await _load();
+    } catch (e) {
+      _toast(_err(e), error: true);
+    } finally {
+      if (mounted) setState(() => _photoBusy = false);
+    }
+  }
+
+  Future<void> _removePhoto() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: const Text('Remove photo?'),
+        content: Text(
+          'The photo will be removed and the initials will show instead. '
+          'Other family members linked to this device will see the change too.',
+          style: Theme.of(dialogContext).textTheme.bodyMedium,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text(
+              'Remove',
+              style: TextStyle(
+                color: AppColors.error,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _photoBusy = true);
+    try {
+      await LovedOnesService.removePhoto(widget.elderId);
+      _toast('Photo removed.');
       widget.onChanged?.call();
       await _load();
     } catch (e) {

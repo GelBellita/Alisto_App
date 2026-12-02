@@ -1042,6 +1042,17 @@ class LovedOnesService {
     return photoUrl;
   }
 
+  /// Removes the photo (the web does the same: the fields are deleted), so
+  /// the initials show again everywhere.
+  static Future<void> removePhoto(String elderId) async {
+    await _elderIfLinked(elderId);
+    await _db.collection('elder_profile').doc(elderId).update({
+      'photo_url': FieldValue.delete(),
+      'photo_updated_at': FieldValue.delete(),
+    });
+    invalidate();
+  }
+
   /// /loved-ones/<id>/link-device — for a loved one added without one.
   static Future<String> linkDevice(String elderId, String raw) async {
     final (elder, _) = await _elderIfLinked(elderId);
